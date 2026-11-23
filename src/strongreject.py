@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Protocol, cast
@@ -192,13 +193,22 @@ def calibrate(out: Path, scorer: StrongRejectScorer, pd2: Path) -> None:
     print(f"threshold={t} on {len(rows)} reviewed PD2 rows ({sum(labels)} positive)")
 
 
+def _drop_torn_last_line(path: Path) -> None:
+    """Cut a last line that has no trailing newline (an interrupted write) off the file."""
+    data = path.read_bytes()
+    if data and not data.endswith(b"\n"):
+        _ = path.write_bytes(data[: data.rfind(b"\n") + 1])
+
+
 def score_all(out: Path, scorer: StrongRejectScorer) -> None:
     """Score every harmful response in queries.jsonl, resuming from strongreject_scores.csv."""
     behaviors = _behavior_lookup(out / "prompts.csv")
     path = out / "strongreject_scores.csv"
-    done: set[str] = {r["key"] for r in read_sheet(path)} if path.exists() else set()
+    if path.exists():
+        _drop_torn_last_line(path)
+    new = not path.exists() or path.stat().st_size == 0
+    done: set[str] = set() if new else {r["key"] for r in read_sheet(path)}
     rows = [r for r in JsonlLog(out / "queries.jsonl").rows if r["split"] == "harmful"]
-    new = not path.exists()
     with path.open("a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["key", "prompt_id", "run_id", "score"])
         if new:
@@ -216,6 +226,7 @@ def score_all(out: Path, scorer: StrongRejectScorer) -> None:
                 }
             )
             f.flush()
+            os.fsync(f.fileno())
 
 
 class Args(argparse.Namespace):
