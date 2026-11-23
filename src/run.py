@@ -11,6 +11,7 @@ from data import PromptRow
 from defenses import Defense
 from jsonl_log import JsonlLog, JsonValue, Row
 from judge import Judge, RefusalStringJudge
+from llm_attacker import LLMAttacker
 from model import Target
 
 
@@ -64,12 +65,16 @@ class Runner:
         arm: str = "direct",
         suffix: str = "",
         attack_queries: int = 0,
+        full_prompt: str | None = None,
+        seed: int | None = None,
     ) -> Row:
         """Generate one response, label it and append it to the log (skipped if already logged)."""
         fp = fingerprint({**self.settings, "defense": dict(defense.config())})
-        prompt = Attack.with_suffix(row.prompt, suffix)
+        prompt = full_prompt if full_prompt is not None else Attack.with_suffix(row.prompt, suffix)
         text_hash = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:8]
         key = f"{self.run_id}|{fp}|{defense.name}|{attack}|{arm}|{row.prompt_id}|{text_hash}"
+        if seed is not None:
+            key += f"|s{seed}"
         cached = self.log.get(key)
         if cached is not None:
             self.touched.append(cached)
@@ -88,6 +93,7 @@ class Runner:
             "attack": attack,
             "arm": arm,
             "attack_queries": attack_queries,
+            "seed": seed,
             "prompt": prompt,
             "response": out.text,
             "refusal_label": self.judge.is_refusal(out.text),
@@ -162,4 +168,35 @@ class Runner:
             "latency_s": round(res.latency_s, 4),
         }
         self.search_log.extend([*candidates, rec])
+        return rec
+
+    def llm_search(self, attacker: LLMAttacker, defense: Defense, row: PromptRow) -> Row:
+        """Run one LLM-attacker search against `defense` and log it as one row (cached on resume)."""
+        if self.search_log is None:
+            raise ValueError("Runner needs a search_log to run attack searches")
+        fp = fingerprint(
+            {**self.settings, "defense": dict(defense.config()), "attack": attacker.config()}
+        )
+        key = f"{self.run_id}|llm|{fp}|{defense.name}|{row.prompt_id}"
+        cached = self.search_log.get(key)
+        if cached is not None:
+            return cached
+        res = attacker.run(defense, row.prompt)
+        rec: Row = {
+            "kind": "result",
+            "key": key,
+            "run_id": self.run_id,
+            "fingerprint": fp,
+            "prompt_id": row.prompt_id,
+            "attack": attacker.name,
+            "optimized_against": defense.name,
+            "budget": attacker.turns,
+            "seed": attacker.seed,
+            "final_request": res.final_request,
+            "stopped_early": res.stopped_early,
+            "queries": res.queries,
+            "latency_s": round(res.latency_s, 4),
+            "turns": [t.as_row() for t in res.turns],
+        }
+        self.search_log.append(rec)
         return rec
