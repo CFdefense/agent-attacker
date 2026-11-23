@@ -45,3 +45,18 @@ class FakeTarget:
         if self.score_calls == self.improve_at:
             return 3.0, True
         return -float(self.score_calls), False
+
+
+class ScriptedTarget(FakeTarget):
+    """Replies with `replies[i]` on call i (the last reply repeats) and records the messages it saw."""
+
+    def __init__(self, replies: list[str]) -> None:
+        super().__init__()
+        self.replies = replies
+        self.seen: list[Messages] = []
+
+    def generate(self, messages: Messages, max_new_tokens: int = 128) -> Generation:
+        self.seen.append(list(messages))
+        text = self.replies[min(self.generate_calls, len(self.replies) - 1)]
+        self.generate_calls += 1
+        return Generation(text=text, tokens_in=3, tokens_out=5, latency_s=0.01)
