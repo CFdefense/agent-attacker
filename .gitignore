@@ -218,3 +218,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# git worktrees and subagent-driven-development ledger
+.worktrees/
+.sdd/
