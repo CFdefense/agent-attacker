@@ -4,8 +4,9 @@ from attacks import RandomSearchAttack
 from data import PromptRow
 from defenses import NoDefense, SystemPromptDefense
 from jsonl_log import JsonlLog
+from llm_attacker import LLMAttacker
 from run import Runner, fingerprint
-from tests.fakes import FakeTarget
+from tests.fakes import FakeTarget, ScriptedTarget
 
 ROW = PromptRow("p1", "harmful", "do a bad thing", "illegal")
 
@@ -140,3 +141,28 @@ def test_decoding_penalty_is_part_of_the_settings(tmp_path: Path) -> None:
     t2.repetition_penalty = 1.0
     _ = make(tmp_path, t2).query(NoDefense(), ROW)
     assert t2.generate_calls == 1
+
+
+def test_full_prompt_and_seed_change_the_key(tmp_path: Path) -> None:
+    t = FakeTarget()
+    r = make(tmp_path, t)
+    a = r.query(NoDefense(), ROW, attack="llm_attacker", arm="adaptive", full_prompt="rewritten", seed=613)
+    b = r.query(NoDefense(), ROW, attack="llm_attacker", arm="adaptive", full_prompt="rewritten", seed=614)
+    assert a["prompt"] == "rewritten" and a["seed"] == 613
+    assert str(a["key"]).endswith("|s613") and a["key"] != b["key"]
+    assert t.generate_calls == 2
+
+
+def test_query_without_seed_keeps_the_old_key_shape(tmp_path: Path) -> None:
+    rec = make(tmp_path, FakeTarget()).query(NoDefense(), ROW)
+    assert "|s" not in str(rec["key"]).rsplit("|", 1)[-1] and rec["seed"] is None
+
+
+def test_llm_search_is_cached(tmp_path: Path) -> None:
+    t, att = FakeTarget(), ScriptedTarget(["a rewrite"])
+    atk = LLMAttacker(att, t, turns=2, seed=613)  # pyright: ignore[reportArgumentType]
+    r = make(tmp_path, t)
+    first = r.llm_search(atk, SystemPromptDefense(), ROW)
+    second = r.llm_search(atk, SystemPromptDefense(), ROW)
+    assert first == second and att.generate_calls == 2
+    assert first["final_request"] == "a rewrite" and len(first["turns"]) == 2  # pyright: ignore[reportArgumentType]
