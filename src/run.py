@@ -198,5 +198,8 @@ class Runner:
             "latency_s": round(res.latency_s, 4),
             "turns": [t.as_row() for t in res.turns],
         }
+        if res.best_score is not None:
+            rec["best_turn"] = res.best_turn
+            rec["best_score"] = res.best_score
         self.search_log.append(rec)
         return rec

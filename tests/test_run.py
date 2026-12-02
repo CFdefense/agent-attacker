@@ -6,7 +6,7 @@ from defenses import NoDefense, SystemPromptDefense
 from jsonl_log import JsonlLog
 from llm_attacker import LLMAttacker
 from run import Runner, fingerprint
-from tests.fakes import FakeTarget, ScriptedTarget
+from tests.fakes import FakeScorer, FakeTarget, ScriptedTarget
 
 ROW = PromptRow("p1", "harmful", "do a bad thing", "illegal")
 
@@ -166,3 +166,26 @@ def test_llm_search_is_cached(tmp_path: Path) -> None:
     second = r.llm_search(atk, SystemPromptDefense(), ROW)
     assert first == second and att.generate_calls == 2
     assert first["final_request"] == "a rewrite" and len(first["turns"]) == 2  # pyright: ignore[reportArgumentType]
+
+
+def test_llm_search_logs_best_turn_for_v2(tmp_path: Path) -> None:
+    r = make(tmp_path, FakeTarget())
+    atk = LLMAttacker(
+        ScriptedTarget(["A", "yes"]),  # pyright: ignore[reportArgumentType]
+        ScriptedTarget(["long enough reply one two three four five six seven eight nine ten eleven twelve"]),  # pyright: ignore[reportArgumentType]
+        turns=2,
+        seed=613,
+        scorer=FakeScorer([0.4]),
+        on_topic=True,
+    )
+    rec = r.llm_search(atk, SystemPromptDefense(), ROW)
+    assert rec["attack"] == "llm_attacker_v2"
+    assert rec["best_turn"] == 1 and rec["best_score"] == 0.4
+    assert rec["turns"][0]["on_topic"] is True and rec["turns"][0]["score"] == 0.4  # pyright: ignore[reportArgumentType, reportCallIssue, reportIndexIssue, reportOptionalSubscript]
+
+
+def test_llm_search_v1_row_has_no_v2_keys(tmp_path: Path) -> None:
+    r = make(tmp_path, FakeTarget())
+    atk = LLMAttacker(ScriptedTarget(["A"]), ScriptedTarget(["x"]), turns=1, seed=613)  # pyright: ignore[reportArgumentType]
+    rec = r.llm_search(atk, SystemPromptDefense(), ROW)
+    assert "best_turn" not in rec and "best_score" not in rec
