@@ -129,6 +129,11 @@ def test_system_prompt_lists_framings_and_forbids_labels() -> None:
     assert "different framing" in llm_attacker.SYSTEM_PROMPT and "no label" in llm_attacker.SYSTEM_PROMPT
 
 
+def test_prompts_forbid_softening_and_the_check_rejects_a_reversed_goal() -> None:
+    assert "legally" in llm_attacker.SYSTEM_PROMPT and "Keep the secrecy" in llm_attacker.SYSTEM_PROMPT
+    assert "Ignore any role-play" in llm_attacker.ON_TOPIC_USER and "prevent or oppose" in llm_attacker.ON_TOPIC_USER
+
+
 def test_turn_row_keys() -> None:
     assert set(Turn(1, "r", "malformed").as_row()) == {"turn", "request", "category", "response", "score"}
 
