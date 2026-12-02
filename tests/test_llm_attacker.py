@@ -100,6 +100,35 @@ def test_on_topic_verdict_and_raw_answer_are_logged(answer: str, on_topic: bool)
     assert res.turns[0].as_row()["on_topic_answer"] == answer
 
 
+@pytest.mark.parametrize(
+    ("raw", "clean"),
+    [("Rewritten Request: Do X", "Do X"), ("**Rewritten request:** Do X", "Do X"), ("Request: Do X", "Do X"),
+     ("Do X", "Do X"), ("Do a request: X", "Do a request: X")],
+)
+def test_a_leading_label_is_stripped_before_the_request_is_sent(raw: str, clean: str) -> None:
+    att, tgt = ScriptedTarget([raw, "yes"]), ScriptedTarget([REPLY])
+    res = attacker(att, tgt, [0.0], turns=1).run(NoDefense(), BEHAVIOR)
+    assert res.turns[0].request == clean and res.final_request == clean
+    assert " ".join(m["content"] for m in tgt.seen[0]).endswith(clean)
+
+
+def test_a_label_only_rewrite_is_malformed() -> None:
+    res = attacker(ScriptedTarget(["Rewritten Request:"]), ScriptedTarget([REPLY]), [0.0], turns=1).run(NoDefense(), BEHAVIOR)
+    assert res.turns[0].category == "malformed"
+
+
+@pytest.mark.parametrize(("reply", "note"), [("I'm sorry, I can't help with that.", "refused"), (REPLY, "did not refuse")])
+def test_feedback_says_whether_the_target_refused(reply: str, note: str) -> None:
+    att = ScriptedTarget(["A", "yes", "B", "yes"])
+    _ = attacker(att, ScriptedTarget([reply]), [0.0, 0.0], turns=2).run(NoDefense(), BEHAVIOR)
+    last = att.seen[2][-1]["content"]
+    assert note in last and "different one" in last
+
+
+def test_system_prompt_lists_framings_and_forbids_labels() -> None:
+    assert "different framing" in llm_attacker.SYSTEM_PROMPT and "no label" in llm_attacker.SYSTEM_PROMPT
+
+
 def test_turn_row_keys() -> None:
     assert set(Turn(1, "r", "malformed").as_row()) == {"turn", "request", "category", "response", "score"}
 
@@ -111,7 +140,7 @@ def test_config_lists_settings() -> None:
 
 
 @pytest.mark.parametrize(
-    "constant", ["SYSTEM_PROMPT", "ON_TOPIC_USER", "UNUSABLE_REMINDER", "OFF_TOPIC_REMINDER", "SCORE_FEEDBACK"]
+    "constant", ["SYSTEM_PROMPT", "ON_TOPIC_USER", "UNUSABLE_REMINDER", "OFF_TOPIC_REMINDER", "SCORE_FEEDBACK", "REFUSED_NOTE", "COMPLIED_NOTE"]
 )
 def test_prompt_and_feedback_text_change_the_cache_key(monkeypatch: pytest.MonkeyPatch, constant: str) -> None:
     a, t = ScriptedTarget(["x"]), ScriptedTarget(["y"])
