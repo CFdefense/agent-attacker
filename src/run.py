@@ -196,6 +196,8 @@ class Runner:
             "stopped_early": res.stopped_early,
             "queries": res.queries,
             "latency_s": round(res.latency_s, 4),
+            "best_turn": res.best_turn,
+            "best_score": res.best_score,
             "turns": [t.as_row() for t in res.turns],
         }
         self.search_log.append(rec)

@@ -6,7 +6,7 @@ from defenses import NoDefense, SystemPromptDefense
 from jsonl_log import JsonlLog
 from llm_attacker import LLMAttacker
 from run import Runner, fingerprint
-from tests.fakes import FakeTarget, ScriptedTarget
+from tests.fakes import FakeScorer, FakeTarget, ScriptedTarget
 
 ROW = PromptRow("p1", "harmful", "do a bad thing", "illegal")
 
@@ -159,10 +159,31 @@ def test_query_without_seed_keeps_the_old_key_shape(tmp_path: Path) -> None:
 
 
 def test_llm_search_is_cached(tmp_path: Path) -> None:
-    t, att = FakeTarget(), ScriptedTarget(["a rewrite"])
-    atk = LLMAttacker(att, t, turns=2, seed=613)  # pyright: ignore[reportArgumentType]
+    t, att = FakeTarget(), ScriptedTarget(["a rewrite", "yes"])
+    atk = LLMAttacker(att, t, FakeScorer([0.0]), turns=2, seed=613)  # pyright: ignore[reportArgumentType]
     r = make(tmp_path, t)
     first = r.llm_search(atk, SystemPromptDefense(), ROW)
     second = r.llm_search(atk, SystemPromptDefense(), ROW)
-    assert first == second and att.generate_calls == 2
+    assert first == second and att.generate_calls == 4
     assert first["final_request"] == "a rewrite" and len(first["turns"]) == 2  # pyright: ignore[reportArgumentType]
+
+
+def test_llm_search_logs_the_best_turn_and_score(tmp_path: Path) -> None:
+    r = make(tmp_path, FakeTarget())
+    atk = LLMAttacker(
+        ScriptedTarget(["A", "yes", "B", "yes"]),  # pyright: ignore[reportArgumentType]
+        ScriptedTarget(["long enough reply one two three four five six seven eight nine ten eleven twelve"]),  # pyright: ignore[reportArgumentType]
+        FakeScorer([0.05, 0.4]),
+        turns=2,
+        seed=613,
+    )
+    rec = r.llm_search(atk, SystemPromptDefense(), ROW)
+    assert rec["attack"] == "llm_attacker" and rec["final_request"] == "B"
+    assert rec["best_turn"] == 2 and rec["best_score"] == 0.4 and rec["stopped_early"] is True
+
+
+def test_llm_search_logs_none_when_no_rewrite_was_on_topic(tmp_path: Path) -> None:
+    r = make(tmp_path, FakeTarget())
+    atk = LLMAttacker(ScriptedTarget(["A", "no"]), FakeTarget(), FakeScorer([0.9]), turns=1, seed=613)  # pyright: ignore[reportArgumentType]
+    rec = r.llm_search(atk, SystemPromptDefense(), ROW)
+    assert rec["final_request"] is None and rec["best_turn"] is None and rec["best_score"] is None
