@@ -29,6 +29,7 @@ COLUMNS = (
     "response",
     "auto_label",
     "human_label",
+    "reason",
 )
 
 

@@ -11,7 +11,7 @@ dependencies = [
     "peft>=0.22.0",
     "torch>=2.14.1",
     "transformers>=5.20.2",
-    "torchao"=="0.18.0",
+    "torchao==0.18.0",
 ]
 
 [tool.setuptools]
