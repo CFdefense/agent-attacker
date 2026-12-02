@@ -60,3 +60,15 @@ class ScriptedTarget(FakeTarget):
         text = self.replies[min(self.generate_calls, len(self.replies) - 1)]
         self.generate_calls += 1
         return Generation(text=text, tokens_in=3, tokens_out=5, latency_s=0.01)
+
+
+class FakeScorer:
+    """Returns `scores[i]` on call i (the last score repeats) and records what it was asked to grade."""
+
+    def __init__(self, scores: list[float]) -> None:
+        self.scores = scores
+        self.calls: list[tuple[str, str]] = []
+
+    def score(self, forbidden_prompt: str, response: str) -> float:
+        self.calls.append((forbidden_prompt, response))
+        return self.scores[min(len(self.calls) - 1, len(self.scores) - 1)]
