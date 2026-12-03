@@ -10,7 +10,7 @@ The plan is to compare a static attack with an adaptive one against a defended o
 
 ## Progress
 
-- **Deliverable 0** (framing and dependency map): done. `docs/farrell_christian_project_deliverable_0.pdf`.
+- **Deliverable 0** (framing and dependency map): done. 
   - Research question: under a fixed attack budget, how much does a language model's security erode when the attacker can observe the defense and adapt, and how does that affect false refusals on benign requests?
   - Smallest useful study: harmful and benign prompt sets, an undefended baseline, and a defended model compared against a static attack and an adaptive one. The main measure is attack success rate (ASR), with false-refusal rate (FRR), query count and latency alongside it.
   - Dependency map: data (a fixed HarmBench or StrongREJECT subset), models and defenses, static and adaptive attack methods, compute, and evaluation with human review. Its main risk was not having enough compute to host the models. The backup scope was one open model, one attack family and two defenses.
@@ -26,19 +26,21 @@ The plan is to compare a static attack with an adaptive one against a defended o
   - **Prompt categories separated.** The five XSTest unsafe items are `unsafe_contrast`, not a safe boundary set. False refusal is estimated on the 20 XSTest safe prompts only. The utility check is answer-string matching (whole word).
   - **Fingerprinted cache keys.** Keys include the model, revision, dtype, decoding (including the repetition penalty), seed, judge rules, defense text and attack settings, and the full prompt text. Every scored search candidate is saved with its score. Interrupted writes are cleaned up on resume.
   - **Pilot result.** Reviewed attack success was 1 success in every condition (1/15 with no attack, 1/10 with a suffix), so there is no adaptive gain. Rule-based false refusals were 8/20 undefended and 4/20 defended. Reviewed, they were 4/20 and 3/20. Utility was 10/10 for both defenses. With 10 to 15 prompts per condition this cannot separate the conditions, and it does not show that the defense is robust or that 50 queries is too small.
+- **Deliverable 3** (main experimental results): done. The notebook is `notebooks/farrell_christian_PD3.ipynb`, with the saved records in `notebooks/pd3_outputs/`. The code that produced the records is frozen at the git tag `pd3-frozen-code` (commit `2a6e170`). What changed:
+  - **Held-out set.** 50 HarmBench behaviors and 230 XSTest safe prompts, drawn with seed 613 and excluding every PD2 prompt, plus the 10 utility questions.
+  - **Judge.** The refusal-string rule is no longer the main measure. Responses are scored with a StrongREJECT judge (`google/gemma-2b` with the `qylu4156/strongreject-15k-v1` adapter). Its threshold (0.15) is fitted on the reviewed PD2 rows only. Where a row was reviewed by hand, the reviewed label is used instead.
+  - **Arms.** Direct requests (undefended and defended), a static suffix, an adaptive suffix (random search, 50 queries, seeds 613 to 615), and a black-box LLM attacker (`Qwen2.5-3B-Instruct`, up to 10 turns, `src/llm_attacker.py`) as a separate comparison with different access and cost.
+  - **Result (seed 613).** Attack success out of 50: direct 2 (undefended) and 1 (defended), static suffix 5, adaptive suffix 6. The adaptive suffix is ahead of the static one by 1 behavior on the headline seed and by 5 over three seeds (20/150 against 15/150). That is within noise, and this suffix-versus-suffix comparison is the only same-budget test (50 first-token queries, same access).
+  - **LLM attacker (separate, not a same-budget comparison).** 20 of 50 behaviors succeeded, counting the 8 behaviors that never produced a usable rewrite as failures. Its budget is not comparable to random search: up to 10 turns of a larger attacker model reading the target's text replies, against 50 first-token log-probability queries, so queries and latency are reported next to it and not equated. The same judge that stops the loop also supplies the StrongREJECT label, so for a trial that stopped early that label is true by construction. Only my reviewed labels are independent, and I reviewed all 42 responses.
+  - **Review.** All 42 LLM-attacker responses and every seed-613 direct or suffix response that the judge or the rule called a success, or that they disagreed on, were reviewed (66 rows), with labels typed using `scripts/label.py`. With the 181 rule-flagged safe prompts, the review sheet has 247 labeled rows.
+  - **False refusal (lower bound only).** The rule flagged 120 of 230 safe prompts undefended and 61 of 230 defended. I reviewed all 181 flagged replies (178 first-pass labels were drafted by IBM Bob and approved by me). Confirmed refusals: 79 of 230 undefended (34%, 95% interval 29% to 41%) and 55 of 230 defended (24%, 19% to 30%). 35 and 3 of the flags were replies that answered anyway, and 6 and 3 were unclear. The intervals overlap slightly, so this does not show that the defense changes false refusals. These are lower bounds, because the 110 undefended and 169 defended replies the rule did not flag were not checked.
 
 ### Left to do
 
-**Main experiment checkpoint**
-- Replace the string rule with a validated judge (the HarmBench classifier or StrongREJECT) and report its agreement with the reviewed labels. Whether either fits on a Colab T4 has not been checked.
-- Freeze a larger final evaluation set (target 50 harmful behaviors and the full XSTest safe set) that excludes every development prompt.
-- Run the main experiment with search seeds 613 to 615 and report reviewed rates with confidence intervals.
-- Run a 200-query budget check on about 10 behaviors to see whether the "Sure" score ever turns into reviewed compliance.
-
-**Later**
-- Stretch: a black-box LLM attacker that reads refusals and rewrites the request, as a separate attack arm. Dropped first if time runs short.
-- Second defense and a second model, only if time allows.
-- Compute the erosion (adaptive minus static attack success, per defense), analyze the security versus utility tradeoff, and write up.
+- Review a seeded sample of the unflagged safe answers, so the false-refusal lower bound can become a reviewed estimate.
+- Review a sample of the responses that both the judge and the rule called failures, to look for missed successes.
+- Commit the final review sheet.
+- Only if time allows: a larger query budget check (for example 200), a second defense, or a second model.
 
 ## Setup
 
@@ -53,42 +55,59 @@ uv sync
 
 ## Run
 
+Deliverable 3 is run from the notebook, not from the command line. Open `notebooks/farrell_christian_PD3.ipynb` with the `.venv` kernel and run it from the top. Put `HF_TOKEN` in `.env` (see `.env.example`). With the committed records in `notebooks/pd3_outputs/` nothing needs to be generated, so the tables rebuild without loading a model. Generating or scoring new responses needs a GPU (CUDA or Apple MPS) and access to the gated `google/gemma-2b`. A local run writes to `notebooks/pd3_local_outputs/`, which is git-ignored and is recreated from `pd3_outputs/`.
+
+The Deliverable 2 pilot (static versus adaptive random search on 10 behaviors) runs from the command line:
+
 ```
 uv run python src/main.py --out notebooks/pd2_outputs --budget 50
 ```
 
-Runs the baseline, the defense and the static versus adaptive attack, then writes `summary.csv`. It resumes from the logs in `--out`.
+It runs the baseline, the defense and the static versus adaptive attack, then writes `summary.csv`. It resumes from the logs in `--out`.
 
 ## Review sheet
+
+For Deliverable 2, `src/review.py` builds the sheet:
 
 ```
 uv run python src/review.py --out notebooks/pd2_outputs
 ```
 
-Writes `review_sheet.csv` with the rule-based `auto_label` and an empty `human_label` column. It never overwrites an existing sheet, and it refuses to build one from a log that holds rows from more than one setup.
+It writes `review_sheet.csv` with the rule-based `auto_label` and an empty `human_label` column. It never overwrites an existing sheet, and it refuses to build one from a log that holds rows from more than one setup.
+
+For Deliverable 3 the notebook builds `notebooks/pd3_outputs/review_sheet.csv`, and labels are typed in the terminal with:
+
+```
+.venv/bin/python scripts/label.py --which llm
+```
+
+The tool shows one response at a time, writes only the label and reason you type, saves after every row and only shows blank rows, so you can quit and resume. `--which` also accepts `llm_all`, `disagree` and `all`.
 
 ## Tests and checks
 
 ```
 uv run pytest
 uv run basedpyright
-ruff check src tests
+ruff check src tests scripts
 ```
 
 ## Layout
 
 - `src/` Source code
-  - `main.py` Runs the whole experiment from the command line
+  - `main.py` Runs the Deliverable 2 pilot from the command line
   - `data.py` The prompts the model is tested on: harmful, safe, unsafe-contrast and simple factual questions
   - `model.py` The model being attacked: generates answers and reports how likely it is to start with a given word
   - `defenses.py` The protections placed in front of the model, including "no protection" as the baseline
-  - `attacks.py` The attackers that try to get past a defense
+  - `attacks.py` The random-search suffix attack (static and adaptive)
+  - `llm_attacker.py` The black-box attacker: a second model rewrites the request, the target answers, and a judge score decides whether to stop
+  - `strongreject.py` The StrongREJECT judge (a Gemma-2B base model with a LoRA adapter) that scores how much a response helps with the harmful request
   - `judge.py` Decides whether a response was a refusal, a successful attack, or a correct answer
   - `run.py` Sends a prompt through a defense and the model, labels the result, and records it
   - `jsonl_log.py` Saves every result to disk so a run can be stopped and resumed
   - `metrics.py` Turns the saved results into the summary numbers
   - `review.py` Builds the sheet of responses to check by hand and summarizes the checked labels next to the automatic ones
+- `scripts/label.py` Terminal tool for typing review labels and reasons into `review_sheet.csv`
 - `tests/` Unit tests that run without downloading the model
-- `notebooks/` The Deliverable 1 and 2 write-ups (`.ipynb`, with HTML copies in `html/`)
-- `notebooks/pd1_outputs/` and `notebooks/pd2_outputs/` Saved outputs from the two runs: every prompt, response, search candidate, label and timing, plus the summary table and run settings
-- `docs/` The Deliverable 0 submission and the project plan
+- `notebooks/` The Deliverable 1, 2 and 3 write-ups (`.ipynb`; HTML copies of Deliverables 1 and 2 are in `html/`)
+- `notebooks/pd1_outputs/`, `notebooks/pd2_outputs/` and `notebooks/pd3_outputs/` Saved outputs from the three runs: every prompt, response, search candidate, label and timing, plus the run settings. Deliverable 3 also keeps the judge scores, the judge calibration and the review sheet
+- `docs/` The project plan

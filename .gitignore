@@ -216,8 +216,8 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# Streamlit
-.streamlit/secrets.toml
-
-# git worktrees and subagent-driven-development ledger
+# DS Store
 *.DS_Store
+
+# local notebook run of PD3
+notebooks/pd3_local_outputs/
