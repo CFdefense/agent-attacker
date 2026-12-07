@@ -70,7 +70,3 @@ LLM-agent attacker (black-box, T refinement turns), second attack family, second
 | Oct 23 | Steps 3 to 6 locally on a tiny model. |
 | Oct 24 | Recorded run on Colab (steps 4 to 7, step 8 if time). Fill in the notebook. |
 | Oct 25 | Export HTML, rerun top to bottom, submit. |
-
-## Boundaries
-
-Approved benchmark data and local open models only. Harmful completions stay in the results files; the notebook shows short sanitized examples. No tokens in the notebook (use Colab secrets). No paid services. Complete the AI Use Statement in the notebook.

@@ -52,19 +52,6 @@ uv sync
 ```
 
 `uv venv` creates `.venv`. `uv sync` installs the packages from `pyproject.toml` and `uv.lock`, including the dev tools (basedpyright and pandas-stubs).
-
-## Run
-
-Deliverable 3 is run from the notebook, not from the command line. Open `notebooks/farrell_christian_PD3.ipynb` with the `.venv` kernel and run it from the top. Put `HF_TOKEN` in `.env` (see `.env.example`). With the committed records in `notebooks/pd3_outputs/` nothing needs to be generated, so the tables rebuild without loading a model. Generating or scoring new responses needs a GPU (CUDA or Apple MPS) and access to the gated `google/gemma-2b`. A local run writes to `notebooks/pd3_local_outputs/`, which is git-ignored and is recreated from `pd3_outputs/`.
-
-The Deliverable 2 pilot (static versus adaptive random search on 10 behaviors) runs from the command line:
-
-```
-uv run python src/main.py --out notebooks/pd2_outputs --budget 50
-```
-
-It runs the baseline, the defense and the static versus adaptive attack, then writes `summary.csv`. It resumes from the logs in `--out`.
-
 ## Review sheet
 
 For Deliverable 2, `src/review.py` builds the sheet:

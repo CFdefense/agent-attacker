@@ -219,5 +219,3 @@ __marimo__/
 # DS Store
 *.DS_Store
 
-# local notebook run of PD3
-notebooks/pd3_local_outputs/
